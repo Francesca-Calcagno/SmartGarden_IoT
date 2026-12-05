@@ -1,78 +1,79 @@
-#  Smart Garden - IoT Master Control Unit
+# Smart Garden: ESP32 irrigation prototype
 
-![PlatformIO](https://img.shields.io/badge/PlatformIO-Core-orange) ![ESP32](https://img.shields.io/badge/Device-ESP32-blue) ![Blynk](https://img.shields.io/badge/IoT-Blynk-green) ![Status](https://img.shields.io/badge/Status-Active-success)
+An ESP32 prototype that controls an irrigation valve using light and water-level readings, with local control from a keypad and remote control through Blynk.
 
-**Authors:** Francesca Calcagno & Nicolo' Carmelo Occhino 
-**Course:** Master's Degree in Data Science course of IOT-BASED APPLICATIONS FOR INTELLIGENT SYSTEMS by Professor Davide Patti 
+## Team project
 
-## 📖 Project Overview
-The **Smart Garden** is an IoT-enabled embedded system designed to automate irrigation tasks while providing real-time telemetry and remote control. 
-Built on the **ESP32** architecture, integrating local human-machine interfaces (Keypad) with cloud-based control (Blynk).
+Developed together with [nico-occhino](https://github.com/nico-occhino) for the course *IoT-Based Applications for Intelligent Systems* (M.Sc. in Data Science, University of Catania, Prof. Davide Patti). We worked side by side on the whole project.
 
-Key features include a **safety-critical architecture** (preventing pump/valve operation when water is low), hybrid control modes (Manual/Auto), and secure credential management.
+## How it works
 
-##  Hardware Architecture
+| Mode | Behaviour |
+|---|---|
+| Automatic (default) | Opens the valve when light is above 80% and closes it below 60%. Closes it if the water level drops below 10%. |
+| Manual | The valve is opened and closed from the keypad or the Blynk app. |
 
-The system is powered by an **ESP32 DOIT DEVKIT V1** and manages the following peripherals:
+In both modes, a software interlock refuses to open the valve when the water level is below 10%.
 
-| Component | Type | GPIO Pin | Notes |
-| :--- | :--- | :--- | :--- |
-| **Valve Actuator** | DFRobot Servo (SER0053) | **15** | Powered via 5V rail. Calibrated range: 0-54 steps (approx 90°). |
-| **Water Level** | Resistive Sensor | **35** | Analog Input (0-4095). Used for safety interlock. |
-| **Light Sensor** | LDR Module | **32** | Analog Input. Inverted logic mapped to %. |
-| **Local Input** | Membrane Keypad 4x4 | **Multiple** | Matrix transposed via software correction. |
+The gap between the 80% and 60% thresholds (hysteresis) prevents the valve from flickering. Sensor readings are averaged over 10 samples and updated every 2 seconds.
 
-*Note: Humidity sensor support has been architected but disabled in the current firmware revision as per project requirements.*
+## Hardware
 
-###  Pinout Configuration (Keypad)
-The keypad is mapped as follows in the firmware:
-* **Rows:** GPIO 26, 25, 33, 4
-* **Columns:** GPIO 13, 12, 14, 27
+| Component | GPIO |
+|---|---|
+| ESP32 DOIT DevKit V1 | Main controller |
+| Servo SER0053 (valve) | 15 |
+| Resistive water level sensor | 35 |
+| KY-018 light sensor | 32 |
+| 4x4 keypad, rows | 26, 25, 33, 4 |
+| 4x4 keypad, columns | 13, 12, 14, 27 |
 
-##  Software Features
+The servo is powered from a 5V rail and opens to 54 degrees. The board may require CP210x drivers.
+## Controls
 
-### 1. Hybrid Control Modes
-* **AUTO Mode (Default):** The system enters a safety standby state. It continuously monitors the water tank level. If the tank is empty, it enforces a system lockout.
-* **MANUAL Mode:** Allows the user to force the valve OPEN/CLOSED via the physical Keypad or the Blynk App. *Note: The empty-tank safety check remains active even in Manual mode to protect the hardware.*
+| Key | Action |
+|---|---|
+| `A` | Manual mode |
+| `B` | Automatic mode |
+| `1` | Open valve (manual mode) |
+| `0` | Close valve (manual mode) |
 
-### 2. IoT Integration (Blynk)
-Real-time bi-directional synchronization via Virtual Pins:
-* `V0`: Mode Switch (Auto/Manual)
-* `V1`: Valve Command (Open/Close)
-* `V2`: Real-time Valve Status LED
-* `V3-V5`: Telemetry Data (Humidity*, Water, Light)
+## Blynk virtual pins
 
-### 3. Safety Mechanisms
-* **Dry-Run Protection:** The valve is mechanically prevented from opening if the water sensor reads below the `TANK_EMPTY` threshold (<10%).
-* **Notification System:** Push notifications are sent to the user's smartphone upon critical events (e.g., "Tank Empty").
+| Pin | Meaning |
+|---|---|
+| V0 | Mode (automatic / manual) |
+| V1 | Valve command and state |
+| V2 | Valve status LED |
+| V4 | Water level (%) |
+| V5 | Light level (%) |
 
-### Prerequisites
-* VS Code with **PlatformIO** extension.
-* ESP32 Drivers (CP210x).
+## Setup
 
-### Security Configuration (`secrets.h`)
-This project uses a `.gitignore` policy to secure credentials. You must manually create the secrets file:
+Requires [PlatformIO](https://platformio.org/).
 
-1.  Navigate to the `include/` or `src/` folder.
-2.  Create a file named `secrets.h`.
-3.  Paste the following code and insert your credentials:
+Create `src/secrets.h` (ignored by Git):
 
 ```cpp
-#ifndef SECRETS_H
-#define SECRETS_H
-
-// --- BLYNK CONFIGURATION ---
 #define SECRET_BLYNK_TEMPLATE_ID    "YOUR_TEMPLATE_ID"
 #define SECRET_BLYNK_TEMPLATE_NAME  "YOUR_TEMPLATE_NAME"
 #define SECRET_BLYNK_AUTH_TOKEN     "YOUR_AUTH_TOKEN"
-
-// --- WIFI CREDENTIALS ---
 #define SECRET_WIFI_SSID            "YOUR_WIFI_SSID"
 #define SECRET_WIFI_PASS            "YOUR_WIFI_PASSWORD"
+```
 
-#endif
+Then build, upload and monitor:
 
-### Authors:
-Francesca Calcagno
-Nicolò Carmelo Occhino
+```bash
+pio run --target upload
+pio device monitor
+```
 
+The water sensor must be calibrated through `WATER_SENSOR_MAX` in `src/main.cpp`.
+
+## Limitations and next steps
+
+- In manual mode, an already open valve is not closed automatically if the water runs out.
+- A network connection is required at startup.
+- Irrigation is triggered by light; soil moisture sensing is not implemented.
+- Possible improvements: capacitive soil moisture sensors, deep sleep and solar power.
